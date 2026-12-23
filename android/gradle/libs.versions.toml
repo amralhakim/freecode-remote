@@ -1,0 +1,15 @@
+[versions]
+kotlin = "2.3.21"
+[plugins]
+screenshot = { id="com.android.compose.screenshot", version="0.0.1-alpha16" }
+android = { id="com.android.application", version="9.1.1" }
+compose = { id="org.jetbrains.kotlin.plugin.compose", version.ref="kotlin" }
+[libraries]
+bom = { module="androidx.compose:compose-bom", version="2026.11.01" }
+material = { module="androidx.compose.material3:material3" }
+foundation = { module="androidx.compose.foundation:foundation" }
+activity = { module="androidx.activity:activity-compose", version="1.12.4" }
+navigation = { module="androidx.navigation:navigation-compose", version="2.9.7" }
+store = { module="androidx.datastore:datastore-preferences", version="1.2.1" }
+okhttp = { module="com.squareup.okhttp3:okhttp", version="5.3.2" }
+scanner = { module="com.journeyapps:zxing-android-embedded", version="4.3.0" }
