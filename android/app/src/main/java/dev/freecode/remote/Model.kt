@@ -111,7 +111,7 @@ class Model(private val app: Application) : AndroidViewModel(app) {
             .followRedirects(false)
             .retryOnConnectionFailure(false)
             .connectTimeout(6, TimeUnit.SECONDS)
-            .readTimeout(95, TimeUnit.SECONDS)
+            .readTimeout(200, TimeUnit.SECONDS)
             .pingInterval(15, TimeUnit.SECONDS)
             .build()
     private var socket: WebSocket? = null

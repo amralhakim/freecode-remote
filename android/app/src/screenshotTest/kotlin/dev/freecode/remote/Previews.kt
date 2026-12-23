@@ -1,5 +1,6 @@
 package dev.freecode.remote
 
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -177,6 +178,30 @@ fun DrawerPreview() {
                 onRetryConnection = {},
                 onOpenSettings = {},
             )
+        }
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, backgroundColor = 0xFF1C1C1C, widthDp = 320)
+@Composable
+fun LogosPreview() {
+    PocketTheme {
+        androidx.compose.foundation.layout.Column {
+            listOf(
+                    "deepseek" to "DeepSeek 4.1 Flash",
+                    "meta" to "Muse Ember 1.1",
+                    "openai" to "GPT-6.2 Sol",
+                    "google" to "Gemini Carbon",
+                    "anthropic" to "Claude Opus 5.5",
+                    "" to "Muse Ember 1.1",
+                )
+                .forEach { (provider, label) ->
+                    androidx.compose.foundation.layout.Row {
+                        ProviderBadge(provider = provider, label = label, size = 32.dp)
+                        androidx.compose.material3.Text("  $provider  $label", color = AppColors.Text)
+                    }
+                }
         }
     }
 }

@@ -75,12 +75,13 @@ data class ModelChoice(
     val provider: String,
     val contextLabel: String = "",
     val efforts: List<String> = emptyList(),
+    val defaultEffort: String = "",
 )
 
 val OfflineFallbackModels =
     listOf(
-        ModelChoice(id = "free", label = "FreeCode Free", provider = "freecode"),
-        ModelChoice(id = "muse-ember", label = "Muse Ember", provider = "freecode"),
+        ModelChoice(id = "free", label = "DeepSeek 4.1 Flash", provider = "deepseek"),
+        ModelChoice(id = "muse-ember", label = "Muse Ember 1.1", provider = "meta"),
     )
 
 data class ToolCallItem(
@@ -135,9 +136,13 @@ private fun formatClock(ms: Long): String {
 }
 
 private fun providerHeading(provider: String): String {
-    val clean = provider.trim()
-    if (clean.isEmpty() || clean.equals("freecode", ignoreCase = true)) return "FreeCode"
-    return clean.replaceFirstChar { it.uppercase() }
+    return when (provider.trim().lowercase()) {
+        "", "freecode", "deepseek", "meta" -> "Free with FreeCode"
+        "openai" -> "GPT · your ChatGPT sign-in"
+        "google" -> "Gemini · your Antigravity sign-in"
+        "anthropic" -> "Claude · your Antigravity sign-in"
+        else -> provider.trim().replaceFirstChar { it.uppercase() }
+    }
 }
 
 private fun JSONObject.toChatMessageItem(): ChatMessageItem {
@@ -195,7 +200,7 @@ fun ChatScreen(
     var expandedTool by remember { mutableStateOf<String?>(null) }
     var copiedMsgId by remember { mutableStateOf<String?>(null) }
     var selectedModel by remember { mutableStateOf("muse-ember") }
-    var selectedEffort by remember { mutableStateOf("high") }
+    var pickedEffort by remember { mutableStateOf("") }
     var showModelPicker by remember { mutableStateOf(false) }
     var showActions by remember { mutableStateOf(false) }
     var draft by remember(chatId) { mutableStateOf("") }
@@ -214,6 +219,7 @@ fun ChatScreen(
                         provider = obj.optString("provider", "freecode"),
                         contextLabel = formatCtx(obj.optInt("context", 0)),
                         efforts = effList,
+                        defaultEffort = obj.optString("defaultEffort"),
                     )
                 }
             } else {
@@ -221,6 +227,8 @@ fun ChatScreen(
             }
         }
     val activeModel = modelChoices.find { it.id == selectedModel } ?: modelChoices.first()
+    val selectedEffort =
+        pickedEffort.takeIf { it in activeModel.efforts } ?: activeModel.defaultEffort
 
     LaunchedEffect(chatId) {
         messages = emptyList()
@@ -290,6 +298,7 @@ fun ChatScreen(
                         "message" to textToSend,
                         "projectId" to projectId,
                         "model" to activeModel.id,
+                        "effort" to selectedEffort,
                     )
                 JSONObject(m.api("conversations/$chatId/send", "POST", payload))
             }.onSuccess { resp ->
@@ -329,7 +338,14 @@ fun ChatScreen(
         }
     }
 
-    val uiMessages = remember(messages) { messages.map { it.toChatMessageItem() } }
+    val uiMessages =
+        remember(messages, modelChoices) {
+            messages.map { raw ->
+                val item = raw.toChatMessageItem()
+                val name = modelChoices.find { it.id == item.model }?.label ?: item.model
+                item.copy(model = name)
+            }
+        }
 
     ChatView(
         state =
@@ -367,7 +383,7 @@ fun ChatScreen(
             if (activeModel.efforts.isNotEmpty()) {
                 tick()
                 val idx = activeModel.efforts.indexOf(selectedEffort)
-                selectedEffort = activeModel.efforts[(idx + 1) % activeModel.efforts.size]
+                pickedEffort = activeModel.efforts[(idx + 1) % activeModel.efforts.size]
             }
         },
         onOpenModelPicker = {
@@ -398,9 +414,6 @@ fun ChatScreen(
                             .clickable(role = Role.Button) {
                                 tick()
                                 selectedModel = choice.id
-                                if (choice.efforts.isNotEmpty() && selectedEffort !in choice.efforts) {
-                                    selectedEffort = choice.efforts.last()
-                                }
                                 showModelPicker = false
                             }
                             .padding(horizontal = Spacing.Md, vertical = Spacing.Sm),

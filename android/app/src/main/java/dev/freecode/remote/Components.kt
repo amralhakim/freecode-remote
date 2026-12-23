@@ -13,7 +13,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -136,20 +138,41 @@ fun ProviderBadge(
                 ?: 'F')
             .uppercaseChar()
             .toString()
+    val logo = providerLogo("$provider $label")
     Box(
         modifier
             .size(size)
             .clip(CircleShape)
-            .background(if (active) AppColors.Accent else AppColors.Raised),
+            .background(if (active) AppColors.Background else AppColors.Raised),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = initial,
-            color = if (active) AppColors.OnAccent else AppColors.Text,
-            fontSize = if (size >= 30.dp) 14.sp else 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-        )
+        if (logo != null) {
+            Image(
+                painter = painterResource(logo),
+                contentDescription = null,
+                modifier = Modifier.size(size * 0.62f),
+            )
+        } else {
+            Text(
+                text = initial,
+                color = AppColors.Text,
+                fontSize = if (size >= 30.dp) 14.sp else 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+private fun providerLogo(name: String): Int? {
+    val n = name.lowercase()
+    return when {
+        "deepseek" in n -> R.drawable.logo_deepseek
+        "meta" in n || "muse" in n -> R.drawable.logo_meta
+        "openai" in n || "gpt" in n -> R.drawable.logo_openai
+        "google" in n || "gemini" in n -> R.drawable.logo_gemini
+        "anthropic" in n || "claude" in n -> R.drawable.logo_claude
+        else -> null
     }
 }
 

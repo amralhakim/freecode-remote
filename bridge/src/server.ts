@@ -13,6 +13,15 @@ import { isIPv4 } from "node:net";
 import { stripVTControlCharacters } from "node:util";
 import { DatabaseSync } from "node:sqlite";
 import type { IncomingMessage } from "node:http";
+import {
+  accountModels,
+  configure as configureAccounts,
+  findRoute,
+  runAccountTurn,
+  storedMessages,
+  type ChatMessage,
+  type ModelEntry,
+} from "./accounts.js";
 
 const env = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8") : "";
 const config = parse(env);
@@ -302,65 +311,17 @@ const freecodeModelCachePath =
   process.env.FREECODE_MODEL_CACHE ||
   config.FREECODE_MODEL_CACHE ||
   path.join(os.homedir(), ".freecode", "native", "desktop", "harness-model-cache.json");
-type ModelEntry = {
-  id: string;
-  label: string;
-  provider: string;
-  context?: number;
-  efforts?: string[];
-  defaultEffort?: string;
-};
-function loadFreecodeModels(): ModelEntry[] {
-  const defaults: ModelEntry[] = [
-    { id: "free", label: "FreeCode Free", provider: "freecode", context: 128000 },
-    { id: "muse-ember", label: "Muse Ember", provider: "freecode", context: 200000 },
-  ];
-  const seen = new Set(defaults.map((m) => m.id));
-  const out = [...defaults];
-  if (!fs.existsSync(freecodeModelCachePath)) return out;
-  const raw = readJsonFile<Record<string, any>>(freecodeModelCachePath, {});
-  const users = raw?.users && typeof raw.users === "object" ? Object.values(raw.users) : [];
-  for (const user of users) {
-    if (!user || typeof user !== "object") continue;
-    for (const [harness, entry] of Object.entries(user as Record<string, any>)) {
-      const models = Array.isArray(entry?.models) ? entry.models : [];
-      for (const m of models) {
-        if (!m || typeof m.id !== "string" || seen.has(m.id)) continue;
-        if (mapModelArg(m.id) === "freecode/free") continue;
-        seen.add(m.id);
-        const provider = m.id.includes("claude")
-          ? "anthropic"
-          : m.id.includes("gemini")
-            ? "google"
-            : m.id.includes("gpt") || harness.startsWith("codex")
-              ? "openai"
-              : m.id.includes("deepseek")
-                ? "deepseek"
-                : "freecode";
-        out.push({
-          id: m.id,
-          label: typeof m.label === "string" && m.label.trim() ? m.label.trim() : m.id,
-          provider,
-          context: typeof m.context === "number" ? m.context : undefined,
-          efforts: Array.isArray(m.efforts)
-            ? m.efforts.filter((e: unknown) => typeof e === "string")
-            : undefined,
-          defaultEffort:
-            typeof m.defaultEffort === "string" ? m.defaultEffort : undefined,
-        });
-      }
-    }
-  }
-  return out;
-}
-type ChatMessage = {
-  id: string;
-  role: "user" | "assistant";
-  text: string;
-  model?: string;
-  time: number;
-  tools: Array<{ name: string; status: string; summary: string; output?: string }>;
-};
+configureAccounts({
+  codex: process.env.CODEX_PATH || config.CODEX_PATH,
+  agy: process.env.AGY_PATH || config.AGY_PATH,
+  modelCache: freecodeModelCachePath,
+  stateFile: process.env.BRIDGE_STATE_FILE || config.BRIDGE_STATE_FILE,
+});
+// Freecode's two funded models run on its own engine.
+const engineModels: ModelEntry[] = [
+  { id: "free", label: "DeepSeek 4.1 Flash", provider: "deepseek", context: 128000 },
+  { id: "muse-ember", label: "Muse Ember 1.1", provider: "meta", context: 200000 },
+];
 function loadConversationMessages(sessionId: string): ChatMessage[] {
   if (!/^[A-Za-z0-9_-]{8,128}$/.test(sessionId) || !fs.existsSync(freecodeDbPath))
     return [];
@@ -578,17 +539,25 @@ function runGuiMessage(
     });
   });
 }
-app.get("/api/models", (_, res) => res.json(loadFreecodeModels()));
+app.get("/api/models", async (_, res) =>
+  res.json([...engineModels, ...(await accountModels())]),
+);
+// Freecode's history plus the turns answered by GPT, Gemini or Claude.
+function chatHistory(sessionId: string): ChatMessage[] {
+  return [...loadConversationMessages(sessionId), ...storedMessages(sessionId)]
+    .sort((a, b) => a.time - b.time)
+    .slice(-200);
+}
 app.get("/api/conversations/:id/messages", (req, res) => {
   if (!/^[A-Za-z0-9_-]{8,128}$/.test(req.params.id))
     return void res.sendStatus(400);
-  res.json(loadConversationMessages(req.params.id));
+  res.json(chatHistory(req.params.id));
 });
 app.post("/api/conversations/:id/send", async (req, res) => {
   const sessionId = req.params.id;
   if (!/^[A-Za-z0-9_-]{8,128}$/.test(sessionId))
     return void res.sendStatus(400);
-  const { message, model, projectId } = req.body || {};
+  const { message, model, projectId, effort } = req.body || {};
   if (typeof message !== "string" || !message.trim() || message.length > 32000)
     return void res.sendStatus(400);
   const text = message.trim();
@@ -598,6 +567,22 @@ app.post("/api/conversations/:id/send", async (req, res) => {
     : undefined;
   const cwd = convo?.directory || proj?.path || os.homedir();
   const chosen = typeof model === "string" ? model : undefined;
+  const route = await findRoute(chosen);
+  if (route) {
+    const turn = await runAccountTurn(
+      route,
+      sessionId,
+      valid(cwd) ? cwd : os.homedir(),
+      text,
+      typeof effort === "string" ? effort : undefined,
+      loadConversationMessages(sessionId),
+    );
+    if (!turn.ok) return void res.status(502).json({ error: turn.error });
+    return void res.json({
+      userMessage: turn.userMessage,
+      assistantMessage: turn.assistantMessage,
+    });
+  }
   const time = Date.now();
   const result = await runGuiMessage(sessionId, cwd, text, chosen);
   if (!result.ok) return void res.status(502).json({ error: result.error });

@@ -19,7 +19,7 @@ with tempfile.TemporaryDirectory(dir=root) as tmp:
         z.write(node,'node.exe')
         with urllib.request.urlopen('https://raw.githubusercontent.com/nodejs/node/'+version+'/LICENSE', timeout=30) as license:
             z.writestr('NODE-LICENSE.txt',license.read())
-        z.write('dist/server.js')
+        z.write('dist/server.js'); z.write('dist/accounts.js')
         z.write('package.json')
         for name,item in json.loads(Path('package-lock.json').read_text())['packages'].items():
             if not name or item.get('dev'): continue
